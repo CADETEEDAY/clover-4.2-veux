@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       device_branch:
-        description: 'Branch da Device/Vendor/Kernel Tree do veux (mesma da Etapa 1 e 2)'
+        description: 'Branch da Device/Vendor/Kernel Tree do veux (mesma das anteriores)'
         required: true
         default: 'seventeen'
       build_variant:
@@ -106,14 +106,14 @@ jobs:
           sed -i 's|vendor/.*/config/common_full_phone.mk|vendor/clover/config/common_full_phone.mk|g' clover_veux.mk
           sed -i 's|vendor/.*/config/common.mk|vendor/clover/config/common.mk|g' clover_veux.mk
 
-      - name: 7. Restaurar cache salvo na Release
+      - name: 7. Restaurar cache da Etapa 2
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p ${{ env.WORK_DIR }}/download
           gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
-          cat ${{ env.WORK_DIR }}/download/clover_veux_stage1.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
+          cat ${{ env.WORK_DIR }}/download/clover_veux_cache.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
           rm -rf ${{ env.WORK_DIR }}/download
 
       - name: 8. Concluir compilação e gerar ZIP final da ROM
