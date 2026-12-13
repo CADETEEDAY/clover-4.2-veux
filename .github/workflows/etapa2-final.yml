@@ -38,7 +38,7 @@ jobs:
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
           df -h
 
-      - name: 2. Criar arquivo Swap de 14GB e ajustar swappiness
+      - name: 2. Criar arquivo Swap de 14GB e blindar prioridade do Runner
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile
@@ -47,6 +47,9 @@ jobs:
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
           sudo sysctl vm.swappiness=10
+          for pid in $(pgrep -f "Runner.Worker|Runner.Listener"); do
+            sudo renice -n -15 -p $pid || true
+          done
           free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
@@ -71,11 +74,11 @@ jobs:
           chmod a+x ~/.bin/repo
           echo "$HOME/.bin" >> $GITHUB_PATH
 
-      - name: 5. Sincronizar código-fonte do Clover Project 4.2 (otimizado)
+      - name: 5. Sincronizar código-fonte do Clover Project 4.2 (baixa carga de I/O)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch
           df -h
 
       - name: 6. Baixar árvores do POCO X4 Pro 5G (veux) e aplicar ajustes
@@ -92,7 +95,7 @@ jobs:
           </manifest>
           EOF
 
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch \
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch \
             device/xiaomi/veux vendor/xiaomi/veux kernel/xiaomi/veux hardware/xiaomi
 
           cd device/xiaomi/veux
@@ -114,7 +117,7 @@ jobs:
         run: |
           mkdir -p ${{ env.WORK_DIR }}/download
           gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
-          cat ${{ env.WORK_DIR }}/download/clover_veux_stage1.tar.zst.part_* | tar -I "zstd -d -T0" -xf -
+          cat ${{ env.WORK_DIR }}/download/clover_veux_stage1.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
           rm -rf ${{ env.WORK_DIR }}/download
           df -h
 
@@ -123,14 +126,14 @@ jobs:
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
-          export _JAVA_OPTIONS="-Xmx6g"
+          export _JAVA_OPTIONS="-Xmx5g"
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
-          mka clover -j2 || mka bacon -j2
+          ionice -c 3 nice -n 19 mka clover -j2 || ionice -c 3 nice -n 19 mka bacon -j2
 
       - name: 9. Publicar ROM compilada na GitHub Release
         working-directory: ${{ env.WORK_DIR }}
