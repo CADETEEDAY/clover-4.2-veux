@@ -1,4 +1,4 @@
-name: Etapa 2 - Finalizar Build e Publicar ROM (Clover 4.2 - veux)
+name: Etapa 2 - Build System e Framework (Clover 4.2 - veux)
 
 on:
   workflow_dispatch:
@@ -22,7 +22,7 @@ env:
   ROM_NAME: clover
 
 jobs:
-  build-part-2:
+  build-stage-2:
     runs-on: ubuntu-22.04
     timeout-minutes: 350
 
@@ -36,7 +36,6 @@ jobs:
           sudo apt-get clean
           sudo mkdir -p ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
-          df -h
 
       - name: 2. Criar arquivo Swap de 14GB e blindar prioridade do Runner
         run: |
@@ -50,7 +49,6 @@ jobs:
           for pid in $(pgrep -f "Runner.Worker|Runner.Listener"); do
             sudo renice -n -15 -p $pid || true
           done
-          free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
         run: |
@@ -74,12 +72,11 @@ jobs:
           chmod a+x ~/.bin/repo
           echo "$HOME/.bin" >> $GITHUB_PATH
 
-      - name: 5. Sincronizar código-fonte do Clover Project 4.2 (baixa carga de I/O)
+      - name: 5. Sincronizar código-fonte do Clover Project 4.2
         working-directory: ${{ env.WORK_DIR }}
         run: |
           repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject
           ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch
-          df -h
 
       - name: 6. Baixar árvores do POCO X4 Pro 5G (veux) e aplicar ajustes
         working-directory: ${{ env.WORK_DIR }}
@@ -108,20 +105,18 @@ jobs:
 
           sed -i 's|vendor/.*/config/common_full_phone.mk|vendor/clover/config/common_full_phone.mk|g' clover_veux.mk
           sed -i 's|vendor/.*/config/common.mk|vendor/clover/config/common.mk|g' clover_veux.mk
-          df -h
 
-      - name: 7. Restaurar progresso (out/ + .ccache) da Etapa 1
+      - name: 7. Restaurar cache da Etapa 1
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p ${{ env.WORK_DIR }}/download
           gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
-          cat ${{ env.WORK_DIR }}/download/clover_veux_stage1.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
+          cat ${{ env.WORK_DIR }}/download/clover_veux_cache.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
           rm -rf ${{ env.WORK_DIR }}/download
-          df -h
 
-      - name: 8. Concluir compilação e gerar ZIP final da ROM
+      - name: 8. Compilar systemimage e productimage (bloco intermediário)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           export USE_CCACHE=1
@@ -133,28 +128,18 @@ jobs:
           lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
-          ionice -c 3 nice -n 19 mka clover -j2 || ionice -c 3 nice -n 19 mka bacon -j2
+          timeout -s INT 160m ionice -c 3 nice -n 19 mka systemimage productimage -j2 || true
 
-      - name: 9. Publicar ROM compilada na GitHub Release
+      - name: 9. Atualizar cache na Release após Etapa 2
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ROM_ZIP=$(find out/target/product/${{ env.DEVICE }} -maxdepth 1 -name "*clover*veux*.zip" -o -name "*Clover*veux*.zip" | head -n 1)
-          BOOT_IMG="out/target/product/${{ env.DEVICE }}/boot.img"
-          VENDOR_BOOT="out/target/product/${{ env.DEVICE }}/vendor_boot.img"
-
-          if [ -z "$ROM_ZIP" ]; then
-            echo "Erro: ZIP final não encontrado!"
-            ls -lh out/target/product/${{ env.DEVICE }}/
-            exit 1
-          fi
-
-          TAG_NAME="clover-4.2-veux-$(date +%Y%m%d-%H%M)"
-          FILES_TO_UPLOAD="$ROM_ZIP"
-          [ -f "$BOOT_IMG" ] && FILES_TO_UPLOAD="$FILES_TO_UPLOAD $BOOT_IMG"
-          [ -f "$VENDOR_BOOT" ] && FILES_TO_UPLOAD="$FILES_TO_UPLOAD $VENDOR_BOOT"
-
-          gh release create "$TAG_NAME" $FILES_TO_UPLOAD \
-            --title "Clover Project 4.2 - POCO X4 Pro 5G (veux) - $(date +%d/%m/%Y)" \
-            --notes "Build não-oficial do Clover Project 4.2 (Android 17) para POCO X4 Pro 5G (veux)."
+          mkdir -p ${{ env.WORK_DIR }}/artifacts
+          ionice -c 3 nice -n 19 tar -I "zstd -3 -T2" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_
+          gh release delete clover-veux-cache --yes --cleanup-tag || true
+          gh release create clover-veux-cache \
+            ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_* \
+            --title "Cache Progresso - Clover 4.2 (veux)" \
+            --notes "Cache atualizado após Etapa 2 (System/Product)." \
+            --prerelease
