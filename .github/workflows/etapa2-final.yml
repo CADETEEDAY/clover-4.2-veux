@@ -2,8 +2,9 @@
 # AVISO HONESTO: o README do manifesto da Clover pede ~500 GB de disco e ~64 GB de RAM.
 # O runner hospedado do GitHub (ubuntu-22.04) nao tem isso: as execucoes anteriores
 # morreram no sync com "No space left on device". As correcoes abaixo (local_manifest
-# antes do sync unico, clone-depth=1, remove-project de alvos nao usados, apagar
-# .repo/project-objects apos o sync) reduzem o risco, mas NAO garantem que caiba.
+# antes do sync, clone-depth=1, remove-project de alvos nao usados, sync em
+# lotes apagando .repo/project-objects apos cada lote) reduzem o risco, mas
+# NAO garantem que caiba: a arvore final sozinha pode passar do disco livre.
 # O caminho viavel continua sendo VM/self-hosted com disco grande; estes workflows
 # servem de base (trocar runs-on) e para validar o local_manifest/lunch.
 
@@ -90,7 +91,7 @@ jobs:
           chmod a+x /mnt/build/home/.bin/repo
           echo "/mnt/build/home/.bin" >> $GITHUB_PATH
 
-      - name: 4. repo init + local_manifest do veux (ANTES do sync, sync unico)
+      - name: 4. repo init + local_manifest do veux (ANTES do sync em lotes)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           df -h
@@ -160,12 +161,83 @@ jobs:
           EOF
           cat .repo/local_manifests/veux.xml
 
-      - name: 5. Sincronizar codigo-fonte (Clover 17 + trees do veux, raso)
+      - name: 5. Sincronizar codigo-fonte em lotes (Clover 17 + trees do veux, raso)
         working-directory: ${{ env.WORK_DIR }}
         run: |
-          echo "=== Disco ANTES do repo sync ==="; df -h
-          HOME=/mnt/build/home TMPDIR=/mnt/build/tmp repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune --fail-fast
-          echo "=== Disco DEPOIS do repo sync ==="; df -h
+          set -euo pipefail
+          export HOME=/mnt/build/home
+          export TMPDIR=/mnt/build/tmp
+          # Correcao 2 (2026-12-13): a Etapa 1 #10 encheu os 101G livres do
+          # /mnt/build durante o sync unico (source + objetos git > 101G).
+          # Agora o sync e em lotes por grupo de projetos e, apos cada lote,
+          # apagamos .repo/project-objects: o checkout (arquivos) ja esta
+          # materializado e o build so precisa dos arquivos. Pico de disco =
+          # arvore acumulada + objetos/checkout do lote atual.
+          # .repo/projects NAO e apagado: guarda gitdirs pequenos (config,
+          # HEAD, index) apontados pelo .git de cada projeto; apagar quebraria
+          # o estado do repo para os lotes seguintes. Quem ocupa e objects.
+          # repo list -a -p: -a lista tambem projetos ainda nao baixados,
+          # -p so o path; sem -g, respeita os grupos do manifesto (mesma
+          # selecao do sync sem argumentos, sem puxar grupos notdefault).
+          mapfile -t ALL_PATHS < <(repo list -a -p | sort -u)
+          echo "Projetos a sincronizar: ${#ALL_PATHS[@]}"
+          if [ "${#ALL_PATHS[@]}" -lt 100 ]; then
+            echo "ERRO: repo list retornou poucos projetos; abortando."
+            exit 1
+          fi
+          echo "=== Disco ANTES do sync em lotes ==="; df -h .
+
+          BATCH=()
+          BATCH_KEY=""
+          BATCH_NO=0
+          flush_batch() {
+            if [ "${#BATCH[@]}" -eq 0 ]; then return 0; fi
+            BATCH_NO=$((BATCH_NO + 1))
+            echo "=== Lote $BATCH_NO ($BATCH_KEY): ${#BATCH[@]} projetos, de ${BATCH[0]} ate ${BATCH[-1]} ==="
+            repo sync -c -j2 --force-sync --no-clone-bundle --no-tags \
+              --optimized-fetch --prune --fail-fast "${BATCH[@]}"
+            # Checkout feito: objetos git do lote nao sao mais necessarios.
+            rm -rf .repo/project-objects
+            mkdir -p .repo/project-objects
+            echo "--- Disco apos lote $BATCH_NO ---"; df -h .
+            BATCH=()
+          }
+
+          for p in "${ALL_PATHS[@]}"; do
+            top="${p%%/*}"
+            case "$top" in
+              prebuilts|kernel)
+                # Mais pesados: chave com dois niveis (prebuilts/clang,
+                # kernel/prebuilts...) e lote bem menor.
+                rest="${p#*/}"
+                key="$top/${rest%%/*}"
+                cap=8
+                if [ "$key" = "kernel/prebuilts" ]; then cap=3; fi
+                ;;
+              external|vendor|hardware|device|packages|frameworks)
+                # Pesados, mas cada projeto ja e o segundo nivel
+                # (external/<proj>): agrupar pelo topo com teto menor.
+                key="$top"
+                cap=12
+                ;;
+              *)
+                key="$top"
+                cap=40
+                ;;
+            esac
+            if [ -n "$BATCH_KEY" ] && [ "$key" != "$BATCH_KEY" ]; then
+              flush_batch
+            fi
+            BATCH_KEY="$key"
+            BATCH+=("$p")
+            if [ "${#BATCH[@]}" -ge "$cap" ]; then
+              flush_batch
+            fi
+          done
+          flush_batch
+
+          echo "=== Sync em lotes concluido: $BATCH_NO lotes ==="
+          echo "=== Disco DEPOIS do sync ==="; df -h .
           du -sh .repo 2>/dev/null || true
 
       - name: 6. Adaptar device tree para Clover e liberar objetos do repo
