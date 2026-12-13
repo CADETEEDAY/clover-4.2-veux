@@ -38,7 +38,7 @@ jobs:
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
           df -h
 
-      - name: 2. Criar arquivo Swap de 14GB em /mnt/swapfile
+      - name: 2. Criar arquivo Swap de 14GB e ajustar swappiness
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile
@@ -46,6 +46,7 @@ jobs:
           sudo chmod 600 /mnt/swapfile
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
+          sudo sysctl vm.swappiness=10
           free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
@@ -122,13 +123,14 @@ jobs:
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
+          export _JAVA_OPTIONS="-Xmx6g"
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
-          mka clover -j$(nproc --all) || mka bacon -j$(nproc --all)
+          mka clover -j2 || mka bacon -j2
 
       - name: 9. Publicar ROM compilada na GitHub Release
         working-directory: ${{ env.WORK_DIR }}
