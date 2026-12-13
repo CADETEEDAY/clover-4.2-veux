@@ -39,7 +39,7 @@ jobs:
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
           df -h
 
-      - name: 2. Criar arquivo Swap de 14GB e ajustar swappiness
+      - name: 2. Criar arquivo Swap de 14GB e blindar prioridade do Runner
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile
@@ -48,6 +48,10 @@ jobs:
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
           sudo sysctl vm.swappiness=10
+          # Garante prioridade máxima de CPU para o agente do GitHub Actions
+          for pid in $(pgrep -f "Runner.Worker|Runner.Listener"); do
+            sudo renice -n -15 -p $pid || true
+          done
           free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
@@ -72,11 +76,11 @@ jobs:
           chmod a+x ~/.bin/repo
           echo "$HOME/.bin" >> $GITHUB_PATH
 
-      - name: 5. Sincronizar código-fonte do Clover Project 4.2 (otimizado)
+      - name: 5. Sincronizar código-fonte do Clover Project 4.2 (baixa carga de I/O)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch
           df -h
 
       - name: 6. Baixar árvores do POCO X4 Pro 5G (veux) e adaptar para Clover
@@ -93,7 +97,7 @@ jobs:
           </manifest>
           EOF
 
-          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch \
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch \
             device/xiaomi/veux vendor/xiaomi/veux kernel/xiaomi/veux hardware/xiaomi
 
           cd device/xiaomi/veux
@@ -108,20 +112,20 @@ jobs:
           sed -i 's|vendor/.*/config/common.mk|vendor/clover/config/common.mk|g' clover_veux.mk
           df -h
 
-      - name: 7. Compilar alvos intermediários (controle de RAM/CPU para evitar queda do runner)
+      - name: 7. Compilar alvos intermediários (baixa prioridade CPU/IO para manter runner vivo)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
-          export _JAVA_OPTIONS="-Xmx6g"
-          ccache -M 10G
+          export _JAVA_OPTIONS="-Xmx5g"
+          ccache -M 8G
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
-          timeout -s INT 180m mka bootimage vendorimage systemimage -j2 || true
+          timeout -s INT 170m ionice -c 3 nice -n 19 mka bootimage vendorimage systemimage -j2 || true
 
       - name: 8. Compactar pasta out/ e ccache em partes de 1.9GB e salvar na Release
         working-directory: ${{ env.WORK_DIR }}
@@ -130,7 +134,7 @@ jobs:
         run: |
           mkdir -p ${{ env.WORK_DIR }}/artifacts
           echo "Compactando progresso (out/ + .ccache)..."
-          tar -I "zstd -3 -T0" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_stage1.tar.zst.part_
+          ionice -c 3 nice -n 19 tar -I "zstd -3 -T2" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_stage1.tar.zst.part_
           ls -lh ${{ env.WORK_DIR }}/artifacts/
 
           gh release delete clover-veux-cache --yes --cleanup-tag || true
