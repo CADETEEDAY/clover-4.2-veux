@@ -322,6 +322,7 @@ jobs:
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
           mkdir -p ${{ env.WORK_DIR }}/download
@@ -341,13 +342,20 @@ jobs:
           # Lunch oficial da Clover 17 (README do manifesto): clover_<device>-cp2a-<variant>
           export WITH_GMS=false
           lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
-          ionice -c 3 nice -n 19 mka clover -j2
+          # mka e funcao shell do envsetup: nice/ionice nao a executam.
+          ionice -c 3 nice -n 19 bash -c '
+            source build/envsetup.sh
+            export WITH_GMS=false
+            lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
+            mka clover -j2
+          '
           df -h
 
       - name: 9. Publicar ROM compilada na GitHub Release
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           rm -rf ${{ env.TMPDIR }}/* ${{ env.WORK_DIR }}/download
           ROM_ZIP=$(ls -t out/target/product/${{ env.DEVICE }}/*[Cc]lover*veux*.zip 2>/dev/null | head -n 1)
