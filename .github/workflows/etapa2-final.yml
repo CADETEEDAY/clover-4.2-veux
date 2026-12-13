@@ -6,7 +6,7 @@ on:
       device_branch:
         description: 'Branch da Device/Vendor/Kernel Tree do veux (mesma da Etapa 1)'
         required: true
-        default: '16'
+        default: 'seventeen'
       build_variant:
         description: 'Variante (userdebug ou user)'
         required: true
@@ -88,7 +88,7 @@ jobs:
             device/xiaomi/veux vendor/xiaomi/veux kernel/xiaomi/veux hardware/xiaomi
 
           cd device/xiaomi/veux
-          for prefix in lineage aosp evolution derp crdroid; do
+          for prefix in custom lineage aosp evolution derp crdroid; do
             if [ -f "${prefix}_veux.mk" ]; then
               mv "${prefix}_veux.mk" clover_veux.mk
               sed -i "s/${prefix}_veux/clover_veux/g" AndroidProducts.mk clover_veux.mk
@@ -117,7 +117,8 @@ jobs:
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
-          lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }}
+          lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
+          lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
           # Tenta target padrão do Clover (clover) ou fallback para bacon
           mka clover -j$(nproc --all) || mka bacon -j$(nproc --all)
