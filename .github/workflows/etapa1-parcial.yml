@@ -26,11 +26,11 @@ permissions:
 
 env:
   WORK_DIR: /mnt/build
-  TMPDIR: /mnt/tmp
-  TEMP: /mnt/tmp
-  TMP: /mnt/tmp
-  XDG_CACHE_HOME: /mnt/tmp/xdg-cache
-  GRADLE_USER_HOME: /mnt/tmp/gradle
+  TMPDIR: /mnt/build/tmp
+  TEMP: /mnt/build/tmp
+  TMP: /mnt/build/tmp
+  XDG_CACHE_HOME: /mnt/build/tmp/xdg-cache
+  GRADLE_USER_HOME: /mnt/build/tmp/gradle
   DEVICE: veux
   ROM_NAME: clover
   DEVICE_BRANCH: ${{ inputs.device_branch }}
@@ -42,15 +42,28 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      - name: 1. Liberar espaco e preparar /mnt/build e /mnt/tmp
+      - name: 0. Maximizar espaco de build (LVM root+/mnt em /mnt/build)
+        uses: easimon/maximize-build-space@master
+        with:
+          build-mount-path: /mnt/build
+          root-reserve-mb: 4096
+          temp-reserve-mb: 100
+          swap-size-mb: 2048
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+          remove-docker-images: 'true'
+
+      - name: 1. Liberar espaco e preparar /mnt/build e /mnt/build/tmp
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /usr/local/.ghcup /usr/local/share/chromium /opt/microsoft /usr/share/miniconda /tmp/* /var/tmp/*
           sudo apt-get purge -y '^llvm-.*' '^clang-.*' 'google-chrome-stable' 'firefox' 'microsoft-edge-stable' 'temurin-.*' || true
           sudo apt-get autoremove -y --purge || true
           sudo docker system prune -af || true
           sudo apt-get clean
-          sudo mkdir -p ${{ env.WORK_DIR }} ${{ env.TMPDIR }} ${{ env.XDG_CACHE_HOME }} ${{ env.GRADLE_USER_HOME }} /mnt/home
-          sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }} /mnt/home
+          sudo mkdir -p ${{ env.WORK_DIR }} ${{ env.TMPDIR }} ${{ env.XDG_CACHE_HOME }} ${{ env.GRADLE_USER_HOME }} /mnt/build/home
+          sudo chown -R $USER:$USER ${{ env.WORK_DIR }}
           df -h
           free -h
 
@@ -70,18 +83,18 @@ jobs:
           git config --global user.email "builder@github.com"
           git config --global color.ui false
 
-      - name: 3. Instalar ferramenta repo em /mnt/home/.bin
+      - name: 3. Instalar ferramenta repo em /mnt/build/home/.bin
         run: |
-          mkdir -p /mnt/home/.bin
-          curl -s https://storage.googleapis.com/git-repo-downloads/repo > /mnt/home/.bin/repo
-          chmod a+x /mnt/home/.bin/repo
-          echo "/mnt/home/.bin" >> $GITHUB_PATH
+          mkdir -p /mnt/build/home/.bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > /mnt/build/home/.bin/repo
+          chmod a+x /mnt/build/home/.bin/repo
+          echo "/mnt/build/home/.bin" >> $GITHUB_PATH
 
       - name: 4. repo init + local_manifest do veux (ANTES do sync, sync unico)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           df -h
-          HOME=/mnt/home repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject --git-lfs
+          HOME=/mnt/build/home repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject --git-lfs
           mkdir -p .repo/local_manifests
           # O manifesto da Clover (branch 17) NAO define remote "github" (so aosp,
           # LineageOS, clover, clover-gitlab) - o workflow antigo usava remote="github"
@@ -125,6 +138,24 @@ jobs:
               <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm" />
               <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86" />
               <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86_64" />
+              <remove-project name="device/generic/art" />
+              <remove-project name="device/generic/car" />
+              <remove-project name="device/generic/trusty" />
+              <remove-project name="device/google/sdv_display_safety" />
+              <remove-project name="device/google_car" />
+              <remove-project name="kernel/prebuilts/6.1/x86-64" />
+              <remove-project name="kernel/prebuilts/6.6/x86-64" />
+              <remove-project name="kernel/prebuilts/6.12/x86-64" />
+              <remove-project name="kernel/prebuilts/6.18/x86-64" />
+              <remove-project name="kernel/prebuilts/mainline/x86-64" />
+              <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.1/x86-64" />
+              <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.6/x86-64" />
+              <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.12/x86-64" />
+              <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.18/x86-64" />
+              <remove-project name="kernel/prebuilts/common-modules/virtual-device/mainline/x86-64" />
+              <remove-project name="platform/prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8" />
+              <remove-project name="platform/prebuilts/qemu-kernel" />
+              <remove-project name="platform/prebuilts/rust-toolchain/darwin" />
           </manifest>
           EOF
           cat .repo/local_manifests/veux.xml
@@ -133,7 +164,7 @@ jobs:
         working-directory: ${{ env.WORK_DIR }}
         run: |
           echo "=== Disco ANTES do repo sync ==="; df -h
-          HOME=/mnt/home TMPDIR=/mnt/tmp repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune --fail-fast
+          HOME=/mnt/build/home TMPDIR=/mnt/build/tmp repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune --fail-fast
           echo "=== Disco DEPOIS do repo sync ==="; df -h
           du -sh .repo 2>/dev/null || true
 
@@ -159,7 +190,7 @@ jobs:
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
-          export _JAVA_OPTIONS="-Xmx5g -Djava.io.tmpdir=/mnt/tmp"
+          export _JAVA_OPTIONS="-Xmx5g -Djava.io.tmpdir=/mnt/build/tmp"
           ccache -M 2G
           source build/envsetup.sh
           # Lunch oficial da Clover 17 (README do manifesto): clover_<device>-cp2a-<variant>
