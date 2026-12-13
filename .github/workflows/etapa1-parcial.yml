@@ -6,7 +6,7 @@ on:
       device_branch:
         description: 'Branch da Device/Vendor/Kernel Tree do veux'
         required: true
-        default: '16'
+        default: 'seventeen'
       build_variant:
         description: 'Variante (userdebug ou user)'
         required: true
@@ -88,9 +88,9 @@ jobs:
           repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags \
             device/xiaomi/veux vendor/xiaomi/veux kernel/xiaomi/veux hardware/xiaomi
 
-          # Renomear makefile base se vier como lineage_veux.mk ou aosp_veux.mk
+          # Renomear makefile base (custom_veux.mk, lineage_veux.mk, etc.) para clover_veux.mk
           cd device/xiaomi/veux
-          for prefix in lineage aosp evolution derp crdroid; do
+          for prefix in custom lineage aosp evolution derp crdroid; do
             if [ -f "${prefix}_veux.mk" ]; then
               mv "${prefix}_veux.mk" clover_veux.mk
               sed -i "s/${prefix}_veux/clover_veux/g" AndroidProducts.mk clover_veux.mk
@@ -110,7 +110,8 @@ jobs:
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
-          lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }}
+          lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
+          lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
           # Roda por até 230 minutos (~3h50) para garantir tempo de empacotar o progresso antes do limite de 6h
           timeout -s INT 230m mka bootimage vendorimage systemimage -j$(nproc --all) || true
