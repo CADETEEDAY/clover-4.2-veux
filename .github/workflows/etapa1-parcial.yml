@@ -39,7 +39,7 @@ jobs:
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
           df -h
 
-      - name: 2. Criar arquivo Swap de 14GB em /mnt/swapfile
+      - name: 2. Criar arquivo Swap de 14GB e ajustar swappiness
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile
@@ -47,6 +47,7 @@ jobs:
           sudo chmod 600 /mnt/swapfile
           sudo mkswap /mnt/swapfile
           sudo swapon /mnt/swapfile
+          sudo sysctl vm.swappiness=10
           free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
@@ -107,11 +108,12 @@ jobs:
           sed -i 's|vendor/.*/config/common.mk|vendor/clover/config/common.mk|g' clover_veux.mk
           df -h
 
-      - name: 7. Compilar alvos intermediários (timeout controlado para salvar progresso)
+      - name: 7. Compilar alvos intermediários (controle de RAM/CPU para evitar queda do runner)
         working-directory: ${{ env.WORK_DIR }}
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
+          export _JAVA_OPTIONS="-Xmx6g"
           ccache -M 10G
 
           source build/envsetup.sh
@@ -119,7 +121,7 @@ jobs:
           lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
           lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
 
-          timeout -s INT 230m mka bootimage vendorimage systemimage -j$(nproc --all) || true
+          timeout -s INT 180m mka bootimage vendorimage systemimage -j2 || true
 
       - name: 8. Compactar pasta out/ e ccache em partes de 1.9GB e salvar na Release
         working-directory: ${{ env.WORK_DIR }}
