@@ -1,0 +1,155 @@
+name: Etapa 3 - Empacotar e Publicar ROM Final (Clover 4.2 - veux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_branch:
+        description: 'Branch da Device/Vendor/Kernel Tree do veux (mesma da Etapa 1 e 2)'
+        required: true
+        default: 'seventeen'
+      build_variant:
+        description: 'Variante (userdebug ou user)'
+        required: true
+        default: 'userdebug'
+
+permissions:
+  contents: write
+
+env:
+  WORK_DIR: /mnt/build
+  TMPDIR: /mnt/tmp
+  DEVICE: veux
+  ROM_NAME: clover
+
+jobs:
+  build-stage-3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: 1. Liberar espaço em / e preparar /mnt/build e /mnt/tmp
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /usr/local/.ghcup
+          sudo apt-get purge -y '^llvm-.*' '^clang-.*' 'google-chrome-stable' 'firefox' 'microsoft-edge-stable' 'temurin-.*' || true
+          sudo apt-get autoremove -y --purge || true
+          sudo docker system prune -af || true
+          sudo apt-get clean
+          sudo mkdir -p ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
+          sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }}
+
+      - name: 2. Criar arquivo Swap de 14GB e blindar prioridade do Runner
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 14G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          sudo sysctl vm.swappiness=10
+          for pid in $(pgrep -f "Runner.Worker|Runner.Listener"); do
+            sudo renice -n -15 -p $pid || true
+          done
+
+      - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3 \
+            pigz zstd gh
+          sudo apt-get clean
+          git config --global user.name "GitHub Builder"
+          git config --global user.email "builder@github.com"
+          git config --global color.ui false
+
+      - name: 4. Instalar ferramenta repo
+        run: |
+          mkdir -p ~/.bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/.bin/repo
+          chmod a+x ~/.bin/repo
+          echo "$HOME/.bin" >> $GITHUB_PATH
+
+      - name: 5. Sincronizar código-fonte do Clover Project 4.2
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          repo init -u https://github.com/The-Clover-Project/manifest.git -b 17 --depth=1 --no-use-superproject
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch
+
+      - name: 6. Baixar árvores do POCO X4 Pro 5G (veux) e aplicar ajustes
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          mkdir -p .repo/local_manifests
+          cat << 'EOF' > .repo/local_manifests/veux.xml
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+              <project path="device/xiaomi/veux" name="Karan-Frost/device_xiaomi_veux" remote="github" revision="${{ github.event.inputs.device_branch }}" />
+              <project path="vendor/xiaomi/veux" name="Karan-Frost/vendor_xiaomi_veux" remote="github" revision="${{ github.event.inputs.device_branch }}" />
+              <project path="kernel/xiaomi/veux" name="Karan-Frost/kernel_xiaomi_veux" remote="github" revision="${{ github.event.inputs.device_branch }}" />
+              <project path="hardware/xiaomi" name="LineageOS/android_hardware_xiaomi" remote="github" revision="lineage-23.0" />
+          </manifest>
+          EOF
+
+          ionice -c 3 nice -n 19 repo sync -c -j2 --force-sync --no-clone-bundle --no-tags --optimized-fetch \
+            device/xiaomi/veux vendor/xiaomi/veux kernel/xiaomi/veux hardware/xiaomi
+
+          cd device/xiaomi/veux
+          for prefix in custom lineage aosp evolution derp crdroid; do
+            if [ -f "${prefix}_veux.mk" ]; then
+              mv "${prefix}_veux.mk" clover_veux.mk
+              sed -i "s/${prefix}_veux/clover_veux/g" AndroidProducts.mk clover_veux.mk
+            fi
+          done
+
+          sed -i 's|vendor/.*/config/common_full_phone.mk|vendor/clover/config/common_full_phone.mk|g' clover_veux.mk
+          sed -i 's|vendor/.*/config/common.mk|vendor/clover/config/common.mk|g' clover_veux.mk
+
+      - name: 7. Restaurar cache salvo na Release
+        working-directory: ${{ env.WORK_DIR }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p ${{ env.WORK_DIR }}/download
+          gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
+          cat ${{ env.WORK_DIR }}/download/clover_veux_stage1.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
+          rm -rf ${{ env.WORK_DIR }}/download
+
+      - name: 8. Concluir compilação e gerar ZIP final da ROM
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          export USE_CCACHE=1
+          export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
+          export _JAVA_OPTIONS="-Xmx5g"
+
+          source build/envsetup.sh
+          lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
+          lunch clover_${{ env.DEVICE }}-bp2a-${{ github.event.inputs.build_variant }} || \
+          lunch clover_${{ env.DEVICE }}-cp1a-${{ github.event.inputs.build_variant }}
+
+          ionice -c 3 nice -n 19 mka clover -j2 || ionice -c 3 nice -n 19 mka bacon -j2
+
+      - name: 9. Publicar ROM compilada na GitHub Release
+        working-directory: ${{ env.WORK_DIR }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ROM_ZIP=$(find out/target/product/${{ env.DEVICE }} -maxdepth 1 -name "*clover*veux*.zip" -o -name "*Clover*veux*.zip" | head -n 1)
+          BOOT_IMG="out/target/product/${{ env.DEVICE }}/boot.img"
+          VENDOR_BOOT="out/target/product/${{ env.DEVICE }}/vendor_boot.img"
+
+          if [ -z "$ROM_ZIP" ]; then
+            echo "Erro: ZIP final não encontrado!"
+            ls -lh out/target/product/${{ env.DEVICE }}/
+            exit 1
+          fi
+
+          TAG_NAME="clover-4.2-veux-$(date +%Y%m%d-%H%M)"
+          FILES_TO_UPLOAD="$ROM_ZIP"
+          [ -f "$BOOT_IMG" ] && FILES_TO_UPLOAD="$FILES_TO_UPLOAD $BOOT_IMG"
+          [ -f "$VENDOR_BOOT" ] && FILES_TO_UPLOAD="$FILES_TO_UPLOAD $VENDOR_BOOT"
+
+          gh release create "$TAG_NAME" $FILES_TO_UPLOAD \
+            --title "Clover Project 4.2 - POCO X4 Pro 5G (veux) - $(date +%d/%m/%Y)" \
+            --notes "Build não-oficial do Clover Project 4.2 (Android 17) para POCO X4 Pro 5G (veux)."
