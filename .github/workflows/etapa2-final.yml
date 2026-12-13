@@ -42,15 +42,11 @@ jobs:
           sudo chown -R $USER:$USER ${{ env.WORK_DIR }} ${{ env.TMPDIR }} /mnt/home
           df -h
 
-      - name: 2. Criar arquivo Swap de 14GB e blindar prioridade do Runner
+      - name: 2. Ajustar swappiness e blindar prioridade do Runner
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile /mnt/swapfile
-          sudo fallocate -l 14G /mnt/swapfile
-          sudo chmod 600 /mnt/swapfile
-          sudo mkswap /mnt/swapfile
-          sudo swapon /mnt/swapfile
-          sudo sysctl vm.swappiness=10
+          sudo sysctl vm.swappiness=10 || true
           for pid in $(pgrep -f "Runner.Worker|Runner.Listener"); do
             sudo renice -n -15 -p $pid || true
           done
@@ -124,10 +120,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
           mkdir -p ${{ env.WORK_DIR }}/download
           gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
           cat ${{ env.WORK_DIR }}/download/clover_veux_cache.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
-          rm -rf ${{ env.WORK_DIR }}/download
+          rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
+          df -h
 
       - name: 8. Compilar systemimage e productimage (bloco intermediário)
         working-directory: ${{ env.WORK_DIR }}
@@ -135,6 +133,7 @@ jobs:
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
           export _JAVA_OPTIONS="-Xmx5g -Djava.io.tmpdir=/mnt/tmp"
+          ccache -M 4G
 
           source build/envsetup.sh
           lunch clover_${{ env.DEVICE }}-${{ github.event.inputs.build_variant }} || \
@@ -143,11 +142,12 @@ jobs:
 
           timeout -s INT 160m ionice -c 3 nice -n 19 mka systemimage productimage -j2 || true
 
-      - name: 9. Atualizar cache na Release após Etapa 2
+      - name: 9. Limpar temporários e atualizar cache na Release após Etapa 2
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          rm -rf ${{ env.TMPDIR }}/* ${{ env.WORK_DIR }}/download ${{ env.WORK_DIR }}/artifacts
           mkdir -p ${{ env.WORK_DIR }}/artifacts
           ionice -c 3 nice -n 19 tar -I "zstd -3 -T2" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_
           gh release delete clover-veux-cache --yes --cleanup-tag || true
@@ -156,3 +156,4 @@ jobs:
             --title "Cache Progresso - Clover 4.2 (veux)" \
             --notes "Cache atualizado após Etapa 2 (System/Product)." \
             --prerelease
+          rm -rf ${{ env.WORK_DIR }}/artifacts ${{ env.TMPDIR }}/*
