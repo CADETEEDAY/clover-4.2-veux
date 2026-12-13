@@ -329,13 +329,30 @@ jobs:
           # Lunch oficial da Clover 17 (README do manifesto): clover_<device>-cp2a-<variant>
           export WITH_GMS=false
           lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
-          timeout -s INT 160m ionice -c 3 nice -n 19 mka bootimage vendorimage -j2 || true
+          # mka e funcao shell do envsetup: nice/ionice nao a executam.
+          # Rodamos um bash filho (com envsetup+lunch) sob timeout/nice/ionice.
+          set +e
+          timeout -s INT 160m ionice -c 3 nice -n 19 bash -c '
+            source build/envsetup.sh
+            export WITH_GMS=false
+            lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
+            mka bootimage vendorimage -j2
+          '
+          BUILD_RC=$?
+          set -e
           df -h
+          if [ "$BUILD_RC" -eq 124 ]; then
+            echo "Timeout parcial de 160m atingido; salvando cache para a proxima etapa continuar."
+          elif [ "$BUILD_RC" -ne 0 ]; then
+            echo "Erro na compilacao (codigo $BUILD_RC)."
+            exit "$BUILD_RC"
+          fi
 
       - name: 8. Salvar cache (out + ccache) na Release
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           rm -rf ${{ env.TMPDIR }}/* ${{ env.WORK_DIR }}/artifacts
           mkdir -p ${{ env.WORK_DIR }}/artifacts
