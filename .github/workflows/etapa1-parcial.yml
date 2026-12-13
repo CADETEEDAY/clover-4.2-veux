@@ -38,10 +38,12 @@ jobs:
 
       - name: 2. Criar arquivo Swap de 16GB (evitar OOM no Soong/Metalava)
         run: |
-          sudo fallocate -l 16G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo swapoff -a || true
+          sudo rm -f /swapfile
+          sudo fallocate -l 16G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
           free -h
 
       - name: 3. Instalar dependências de compilação AOSP e GitHub CLI
