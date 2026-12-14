@@ -150,7 +150,13 @@ jobs:
                    platform_testing (undefined cuttlefish_base) e em
                    system/software_defined_vehicle (undefined device.generic.car.emulator).
                    Sao testes/automotivo, nao usados no veux: podar os dois em vez
-                   de restaurar cuttlefish/car. Nomes conferidos no manifesto 17. -->
+                   de restaurar cuttlefish/car. Nomes conferidos no manifesto 17.
+                   Erro #19: referentes fora da poda usam defaults definidos neles
+                   (tradefed_defaults/tradefed_errorprone_defaults e rdroidtest.defaults
+                   em platform_testing, sdv_tracing@rust_defaults no SDV). Restaurar os
+                   definidores reintroduz o #18 e come o disco; podar os referentes
+                   quebra quem depende deles (ex.: loganalysis e required do
+                   tradefederation). O step 6 injeta stub vazio desses defaults. -->
               <remove-project name="platform/platform_testing" />
               <remove-project name="platform/system/software_defined_vehicle/common" />
               <remove-project name="platform/system/software_defined_vehicle/health_monitor" />
@@ -388,6 +394,83 @@ jobs:
           else
             grep -rn --include='*.mk' 'TARGET_KERNEL_CLANG_VERSION' "${CLANG_DIRS[@]}" || echo "(ausente)"
           fi
+          # Erro #19: defaults definidos em platform_testing/SDV (podados) mas
+          # referenciados por projetos mantidos: tradefed_defaults e
+          # tradefed_errorprone_defaults (tools/loganalysis, test/suite_harness),
+          # rdroidtest.defaults (packages/modules/Virtualization/tests/vts) e
+          # sdv_tracing@rust_defaults (packages/services/display_safety).
+          # Defaults so contribuem propriedades (javacflags/errorprone, rustlibs
+          # de teste/tracing) e esses modulos nao entram na ROM do veux, entao
+          # um stub vazio basta para a analise do Soong. Injeta o stub no
+          # Android.bp referente de cada namespace que usa o nome (varre a
+          # arvore toda, nao so os referentes conhecidos: anti whack-a-mole),
+          # sem duplicar se ja houver definicao naquele namespace.
+          python3 - <<'PY'
+          import os, re
+          STUBS = [
+              ("tradefed_defaults", "java_defaults"),
+              ("tradefed_errorprone_defaults", "java_defaults"),
+              ("rdroidtest.defaults", "rust_defaults"),
+              ("sdv_tracing@rust_defaults", "rust_defaults"),
+          ]
+          SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
+          referents = {name: [] for name, _ in STUBS}
+          definitions = {name: [] for name, _ in STUBS}
+          for root, dirs, filenames in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in SKIP]
+              if "Android.bp" not in filenames:
+                  continue
+              path = os.path.join(root, "Android.bp")
+              try:
+                  with open(path, encoding="utf-8", errors="ignore") as fh:
+                      text = fh.read()
+              except OSError:
+                  continue
+              for name, _ in STUBS:
+                  if '"' + name + '"' not in text:
+                      continue
+                  if re.search(r'name\s*:\s*"' + re.escape(name) + r'"', text):
+                      definitions[name].append(path)
+                  else:
+                      referents[name].append(path)
+          bp_cache = {}
+          def namespace_root(path):
+              cur = os.path.dirname(path) or "."
+              while True:
+                  bp = os.path.join(cur, "Android.bp")
+                  if bp not in bp_cache:
+                      try:
+                          with open(bp, encoding="utf-8", errors="ignore") as fh:
+                              bp_cache[bp] = "soong_namespace" in fh.read()
+                      except OSError:
+                          bp_cache[bp] = False
+                  if bp_cache[bp] or cur == ".":
+                      return cur
+                  cur = os.path.dirname(cur) or "."
+          for name, modtype in STUBS:
+              defined_ns = {namespace_root(p) for p in definitions[name]}
+              groups = {}
+              for path in referents[name]:
+                  groups.setdefault(namespace_root(path), []).append(path)
+              print("stub %s (%s): %d referentes, namespaces %s, ja definido em %s"
+                    % (name, modtype, len(referents[name]), sorted(groups), sorted(defined_ns)))
+              if not referents[name] and not definitions[name]:
+                  print("  AVISO: nenhum referente encontrado para " + name)
+              for ns, paths in sorted(groups.items()):
+                  if ns in defined_ns:
+                      continue
+                  target = sorted(paths)[0]
+                  block = ("\n// Stub Clover/veux (#19): definidor podado "
+                           "(platform_testing/SDV); defaults vazio so para a "
+                           "analise do Soong, modulo nao entra na ROM.\n"
+                           + modtype + " {\n"
+                           + '    name: "' + name + '",\n'
+                           + '    visibility: ["//visibility:public"],\n'
+                           + "}\n")
+                  with open(target, "a", encoding="utf-8") as fh:
+                      fh.write(block)
+                  print("  stub injetado em " + target + " (namespace " + ns + ")")
+          PY
           # Build nao precisa dos objetos git; cada etapa re-sincroniza do zero.
           # Isto libera dezenas de GB no runner hospedado (maior economia disponivel).
           rm -rf .repo/project-objects .repo/projects
