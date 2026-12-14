@@ -498,6 +498,24 @@ jobs:
           PY
           # Build nao precisa dos objetos git; cada etapa re-sincroniza do zero.
           # Isto libera dezenas de GB no runner hospedado (maior economia disponivel).
+          # #29: vndk v31-v33 podados; remover apex antigos (veux usa v34)
+          python3 - <<'PY'
+          p="packages/modules/vndk/apex/Android.bp"
+          t=open(p,encoding="utf-8").read()
+          for v in ("v31","v32","v33"):
+              name='name: "com.android.vndk.%s"'%v
+              i=t.find(name)
+              if i<0: print("vndk",v,"ausente"); continue
+              s=t.rfind("apex {",0,i); d=0; j=s
+              while j<len(t):
+                  if t[j]=="{": d+=1
+                  elif t[j]=="}":
+                      d-=1
+                      if d==0: break
+                  j+=1
+              t=t[:s]+t[j+1:]; print("vndk",v,"removido")
+          open(p,"w",encoding="utf-8").write(t)
+          PY
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
