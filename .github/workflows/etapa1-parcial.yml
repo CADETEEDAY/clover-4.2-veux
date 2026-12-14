@@ -474,6 +474,27 @@ jobs:
                   print("  stub injetado em " + target + " (namespace " + ns + ")")
                   break  # #21: uma injecao so; namespaces se enxergam e duplicava
           PY
+          # #25: stub publico + visibility private no modulo = erro Soong; remover private onde houver outra regra
+          python3 - <<'PY'
+          import os, re
+          SKIP={".repo","out",".ccache","tmp","home","artifacts","download"}
+          for root,dirs,files in os.walk("."):
+              dirs[:]=[d for d in dirs if d not in SKIP]
+              if "Android.bp" not in files: continue
+              p=os.path.join(root,"Android.bp")
+              t=open(p,encoding="utf-8",errors="ignore").read()
+              if "//visibility:private" not in t: continue
+              def fix(m):
+                  inner=m.group(1)
+                  parts=[x.strip() for x in inner.split(",") if x.strip()]
+                  if len(parts)>1 and '"//visibility:private"' in parts:
+                      parts=[x for x in parts if x!='"//visibility:private"']
+                      return "visibility: ["+", ".join(parts)+"]"
+                  return m.group(0)
+              n=re.sub(r"visibility:\s*\[([^\]]*)\]",fix,t)
+              if n!=t:
+                  open(p,"w",encoding="utf-8").write(n); print("visibility private removida em",p)
+          PY
           # Build nao precisa dos objetos git; cada etapa re-sincroniza do zero.
           # Isto libera dezenas de GB no runner hospedado (maior economia disponivel).
           rm -rf .repo/project-objects .repo/projects
