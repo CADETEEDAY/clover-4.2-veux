@@ -502,18 +502,27 @@ jobs:
           python3 - <<'PY'
           p="packages/modules/vndk/apex/Android.bp"
           t=open(p,encoding="utf-8").read()
-          for v in ("v31","v32","v33"):
-              name='name: "com.android.vndk.%s"'%v
-              i=t.find(name)
-              if i<0: print("vndk",v,"ausente"); continue
-              s=t.rfind("apex {",0,i); d=0; j=s
+          import re
+          seen=set(); out=[]; i=0
+          while i<len(t):
+              m=re.compile(r'(?m)^(\w+) \{\n').search(t,i)
+              if not m: out.append(t[i:]); break
+              s=m.start(); d=0; j=m.end()-2
               while j<len(t):
                   if t[j]=="{": d+=1
                   elif t[j]=="}":
                       d-=1
                       if d==0: break
                   j+=1
-              t=t[:s]+t[j+1:]; print("vndk",v,"removido")
+              block=t[s:j+1]; nm=re.search(r'name: "([^"]+)"',block)
+              name=nm.group(1) if nm else ""
+              out.append(t[i:s])
+              if name in seen or name in ("com.android.vndk.v31","com.android.vndk.v32","com.android.vndk.v33"):
+                  print("vndk removido",name)
+              else:
+                  seen.add(name); out.append(block)
+              i=j+1
+          t="".join(out)
           open(p,"w",encoding="utf-8").write(t)
           PY
           rm -rf .repo/project-objects .repo/projects
@@ -528,7 +537,7 @@ jobs:
         run: |
           rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
           for part in $(gh release view clover-veux-cache --json assets --jq '.assets[].name' | sort); do
-            echo "Restaurando $part"
+            echo "Restaurando $part" >&2
             gh release download clover-veux-cache --pattern "$part" --output -
           done | tar -I "zstd -d -T2" -xf -
           rm -rf ${{ env.TMPDIR }}/*
