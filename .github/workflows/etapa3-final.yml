@@ -312,6 +312,33 @@ jobs:
           sed -i 's|vendor/custom/config/common_full_phone.mk|vendor/clover/config/common_full_phone.mk|g' clover_veux.mk
           grep -E 'PRODUCT_NAME|inherit-product.*vendor' clover_veux.mk
           cd ${{ env.WORK_DIR }}
+          # Clover/AOSP 17 trata TARGET_KERNEL_CLANG_VERSION como readonly:
+          # atribuir em qualquer .mk das trees do veux quebra o Soong. A
+          # device tree publica atual nao traz a atribuicao no BoardConfig,
+          # entao procura em todas as trees relacionadas e comenta onde
+          # encontrar (idempotente; se nao houver, nao falha).
+          CLANG_DIRS=()
+          for dir in device/xiaomi/veux vendor/oneplus/dolby vendor/xiaomi/miuicamera-veux vendor/xiaomi/veux; do
+            if [ -d "$dir" ]; then CLANG_DIRS+=("$dir"); fi
+          done
+          CLANG_ASSIGN_RE='^[[:space:]]*(export[[:space:]]+)?TARGET_KERNEL_CLANG_VERSION[[:space:]]*[:?+]?='
+          echo "TARGET_KERNEL_CLANG_VERSION nos .mk das trees do veux (antes):"
+          if [ "${#CLANG_DIRS[@]}" -eq 0 ]; then
+            echo "(nenhuma tree encontrada)"
+          else
+            grep -rnE --include='*.mk' "$CLANG_ASSIGN_RE" "${CLANG_DIRS[@]}" || echo "(ausente)"
+            mapfile -t CLANG_FILES < <(grep -rlE --include='*.mk' "$CLANG_ASSIGN_RE" "${CLANG_DIRS[@]}" || true)
+            for file in "${CLANG_FILES[@]}"; do
+              echo "Comentando TARGET_KERNEL_CLANG_VERSION em: $file"
+              sed -i -E 's/^([[:space:]]*)((export[[:space:]]+)?TARGET_KERNEL_CLANG_VERSION[[:space:]]*[:?+]?=)/\1# \2/' "$file"
+            done
+          fi
+          echo "TARGET_KERNEL_CLANG_VERSION nos .mk das trees do veux (depois):"
+          if [ "${#CLANG_DIRS[@]}" -eq 0 ]; then
+            echo "(nenhuma tree encontrada)"
+          else
+            grep -rn --include='*.mk' 'TARGET_KERNEL_CLANG_VERSION' "${CLANG_DIRS[@]}" || echo "(ausente)"
+          fi
           # Build nao precisa dos objetos git; cada etapa re-sincroniza do zero.
           # Isto libera dezenas de GB no runner hospedado (maior economia disponivel).
           rm -rf .repo/project-objects .repo/projects
