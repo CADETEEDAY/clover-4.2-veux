@@ -527,10 +527,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
-          mkdir -p ${{ env.WORK_DIR }}/download
-          gh release download clover-veux-cache -D ${{ env.WORK_DIR }}/download
-          cat ${{ env.WORK_DIR }}/download/clover_veux_cache.tar.zst.part_* | tar -I "zstd -d -T2" -xf -
-          rm -rf ${{ env.WORK_DIR }}/download ${{ env.TMPDIR }}/*
+          for part in $(gh release view clover-veux-cache --json assets --jq '.assets[].name' | sort); do
+            echo "Restaurando $part"
+            gh release download clover-veux-cache --pattern "$part" --output -
+          done | tar -I "zstd -d -T2" -xf -
+          rm -rf ${{ env.TMPDIR }}/*
           df -h
 
       - name: 8. Compilar systemimage e productimage
@@ -575,6 +576,8 @@ jobs:
         run: |
           rm -rf ${{ env.TMPDIR }}/* ${{ env.WORK_DIR }}/artifacts
           mkdir -p ${{ env.WORK_DIR }}/artifacts
+          find . -mindepth 1 -maxdepth 1 ! -name out ! -name .ccache ! -name artifacts ! -name tmp ! -name home -exec rm -rf {} +
+          df -h
           ionice -c 3 nice -n 19 tar -I "zstd -3 -T2" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_
           gh release delete clover-veux-cache --yes --cleanup-tag || true
           gh release create clover-veux-cache \
