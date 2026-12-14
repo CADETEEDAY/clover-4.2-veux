@@ -242,7 +242,7 @@ jobs:
               <remove-project name="platform/prebuilts/vndk/v31" />
               <remove-project name="platform/prebuilts/vndk/v32" />
               <remove-project name="platform/prebuilts/vndk/v33" />
-              <remove-project name="platform/prebuilts/vndk/v34" />
+              <!-- prebuilts/vndk/v34 mantido: define *.libraries.34.txt (#28) -->
               <!-- prebuilts/sdk mantido: define *.api.combined.*.latest (#23) -->
               <remove-project name="platform/prebuilts/ndk" />
               <remove-project name="platform/prebuilts/abi-dumps/ndk" />
