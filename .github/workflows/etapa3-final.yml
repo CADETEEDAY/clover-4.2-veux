@@ -504,6 +504,10 @@ jobs:
           # Lunch oficial da Clover 17 (README do manifesto): clover_<device>-cp2a-<variant>
           export WITH_GMS=false
           lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
+          # #24: ninja ausente em out/soong/host; linkar o prebuilt ou o do sistema
+          mkdir -p out/soong/host/linux-x86/bin
+          if [ -x prebuilts/build-tools/linux-x86/bin/ninja ]; then ln -sf $PWD/prebuilts/build-tools/linux-x86/bin/ninja out/soong/host/linux-x86/bin/ninja; elif command -v ninja >/dev/null; then ln -sf $(command -v ninja) out/soong/host/linux-x86/bin/ninja; else sudo apt-get update && sudo apt-get install -y ninja-build && ln -sf /usr/bin/ninja out/soong/host/linux-x86/bin/ninja; fi
+          ls -l out/soong/host/linux-x86/bin/ninja
           # mka e funcao shell do envsetup: nice/ionice nao a executam.
           ionice -c 3 nice -n 19 bash -c '
             source build/envsetup.sh
