@@ -167,7 +167,10 @@ jobs:
               <remove-project name="vendor_pixel_sounds" />
               <remove-project name="vendor_pixel_themepicker" />
               <remove-project name="vendor_pixel_extract-utils" />
-              <remove-project name="hardware_google_pixel" />
+              <!-- NAO remover hardware_google_pixel (hardware/google/pixel):
+                   hardware/clover/interfaces/power-libperfmgr importa o
+                   namespace hardware/google/pixel/power-libperfmgr (erro #17).
+                   Repo pequeno (~3,6 MB raso); GMS/Pixel apps seguem fora. -->
               <remove-project name="hardware_google_pixel-sepolicy" />
               <remove-project name="trusty/app/authmgr" />
               <remove-project name="trusty/app/avb" />
@@ -322,6 +325,8 @@ jobs:
           # nos Android.bp do veux (idempotente).
           echo "hardware/clover/interfaces/power-libperfmgr sincronizado:"
           ls hardware/clover/interfaces/power-libperfmgr || echo "(ausente!)"
+          echo "hardware/google/pixel/power-libperfmgr sincronizado (#17):"
+          ls hardware/google/pixel/power-libperfmgr || echo "(ausente!)"
           echo "imports hardware/lineage/interfaces nos Android.bp do veux (antes):"
           grep -rn --include='Android.bp' 'hardware/lineage/interfaces' device/xiaomi/veux || echo "(ausente)"
           mapfile -t BP_FILES < <(grep -rl --include='Android.bp' 'hardware/lineage/interfaces/' device/xiaomi/veux || true)
