@@ -314,6 +314,23 @@ jobs:
           sed -i 's|vendor/custom/config/common_full_phone.mk|vendor/clover/config/common_full_phone.mk|g' clover_veux.mk
           grep -E 'PRODUCT_NAME|inherit-product.*vendor' clover_veux.mk
           cd ${{ env.WORK_DIR }}
+          # Clover traz fork proprio em hardware/clover/interfaces (docs de
+          # porte: hardware/lineage/interfaces/... -> hardware/clover/interfaces/...;
+          # power-libperfmgr existe la). hardware/lineage/interfaces foi removido
+          # do local_manifest (#15: modulos duplicados), mas a device tree ainda
+          # importa o namespace antigo no Android.bp (#16). Reescreve os imports
+          # nos Android.bp do veux (idempotente).
+          echo "hardware/clover/interfaces/power-libperfmgr sincronizado:"
+          ls hardware/clover/interfaces/power-libperfmgr || echo "(ausente!)"
+          echo "imports hardware/lineage/interfaces nos Android.bp do veux (antes):"
+          grep -rn --include='Android.bp' 'hardware/lineage/interfaces' device/xiaomi/veux || echo "(ausente)"
+          mapfile -t BP_FILES < <(grep -rl --include='Android.bp' 'hardware/lineage/interfaces/' device/xiaomi/veux || true)
+          for file in "${BP_FILES[@]}"; do
+            echo "Reescrevendo import lineage->clover em: $file"
+            sed -i 's|hardware/lineage/interfaces/|hardware/clover/interfaces/|g' "$file"
+          done
+          echo "imports hardware/clover/interfaces nos Android.bp do veux (depois):"
+          grep -rn --include='Android.bp' 'hardware/clover/interfaces' device/xiaomi/veux || echo "(ausente)"
           # Clover/AOSP 17 trata TARGET_KERNEL_CLANG_VERSION como readonly:
           # atribuir em qualquer .mk das trees do veux quebra o Soong. A
           # device tree publica atual nao traz a atribuicao no BoardConfig,
