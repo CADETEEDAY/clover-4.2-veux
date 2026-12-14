@@ -412,6 +412,7 @@ jobs:
               ("tradefed_errorprone_defaults", "java_defaults"),
               ("rdroidtest.defaults", "rust_defaults"),
               ("sdv_tracing@rust_defaults", "rust_defaults"),
+              ("MotionTestDefaults", "java_defaults"),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _ in STUBS}
