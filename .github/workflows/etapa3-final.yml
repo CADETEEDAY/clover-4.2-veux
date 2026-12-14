@@ -489,7 +489,7 @@ jobs:
                   parts=[x.strip() for x in inner.split(",") if x.strip()]
                   if '"//visibility:private"' in parts:
                       parts=[x for x in parts if x!='"//visibility:private"']
-                  if not parts: parts=['"//visibility:public"']
+                      if not parts: parts=['"//visibility:public"']
                       return "visibility: ["+", ".join(parts)+"]"
                   return m.group(0)
               n=re.sub(r"visibility:\s*\[([\s\S]*?)\]",fix,t)
