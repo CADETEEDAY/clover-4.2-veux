@@ -471,6 +471,7 @@ jobs:
                   with open(target, "a", encoding="utf-8") as fh:
                       fh.write(block)
                   print("  stub injetado em " + target + " (namespace " + ns + ")")
+                  break  # #21: uma injecao so; namespaces se enxergam e duplicava
           PY
           # Build nao precisa dos objetos git; cada etapa re-sincroniza do zero.
           # Isto libera dezenas de GB no runner hospedado (maior economia disponivel).
