@@ -539,6 +539,9 @@ jobs:
                       open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
           PY
           grep -rl --include='Android.bp' '"libwinpthread"' . | xargs -r sed -i '/"libwinpthread"/d'
+          mkdir -p external/libwinpthread
+          printf 'cc_library {\n name: "libwinpthread",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/libwinpthread/Android.bp
+          cat external/libwinpthread/Android.bp
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
