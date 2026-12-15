@@ -414,6 +414,7 @@ jobs:
               ("sdv_tracing@rust_defaults", "rust_defaults"),
               ("MotionTestDefaults", "java_defaults"),
               ("sts_defaults", "java_defaults"),
+              ("compatibility-common-util-lib","java_library"),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _ in STUBS}
