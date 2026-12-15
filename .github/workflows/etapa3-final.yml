@@ -574,15 +574,31 @@ jobs:
           if [ -x prebuilts/build-tools/linux-x86/bin/ninja ]; then ln -sf $PWD/prebuilts/build-tools/linux-x86/bin/ninja out/soong/host/linux-x86/bin/ninja; elif command -v ninja >/dev/null; then ln -sf $(command -v ninja) out/soong/host/linux-x86/bin/ninja; else sudo apt-get update && sudo apt-get install -y ninja-build && ln -sf /usr/bin/ninja out/soong/host/linux-x86/bin/ninja; fi
           ls -l out/soong/host/linux-x86/bin/ninja
           # mka e funcao shell do envsetup: nice/ionice nao a executam.
-          ionice -c 3 nice -n 19 bash -c '
+          # Rodamos um bash filho (com envsetup+lunch) sob timeout/nice/ionice.
+          # Sem timeout parcial, o limite de 350m do job mataria a Etapa 3
+          # sem salvar cache, perdendo todo o progresso dela.
+          set +e
+          timeout -s INT 160m ionice -c 3 nice -n 19 bash -c '
             source build/envsetup.sh
             export WITH_GMS=false
             lunch clover_${{ env.DEVICE }}-cp2a-$BUILD_VARIANT || lunch clover_${{ env.DEVICE }}-$BUILD_VARIANT
             mka clover -j2
           '
+          BUILD_RC=$?
+          set -e
           df -h
+          if [ "$BUILD_RC" -eq 124 ]; then
+            echo "Timeout parcial de 160m atingido; salvando cache para rerodar a Etapa 3 e continuar."
+            echo "BUILD_DONE=false" >> "$GITHUB_ENV"
+          elif [ "$BUILD_RC" -ne 0 ]; then
+            echo "Erro na compilacao (codigo $BUILD_RC)."
+            exit "$BUILD_RC"
+          else
+            echo "BUILD_DONE=true" >> "$GITHUB_ENV"
+          fi
 
       - name: 9. Publicar ROM compilada na GitHub Release
+        if: env.BUILD_DONE == 'true'
         working-directory: ${{ env.WORK_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -602,3 +618,25 @@ jobs:
           gh release create "$TAG_NAME" $FILES_TO_UPLOAD \
             --title "Clover Project 4.2 - POCO X4 Pro 5G (veux) - $(date +%d/%m/%Y)" \
             --notes "Build nao-oficial do Clover Project 4.2 (Android 17) para POCO X4 Pro 5G (veux)."
+
+      - name: 10. Salvar cache parcial da Etapa 3 na Release
+        if: env.BUILD_DONE != 'true'
+        working-directory: ${{ env.WORK_DIR }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          rm -rf ${{ env.TMPDIR }}/* ${{ env.WORK_DIR }}/artifacts
+          mkdir -p ${{ env.WORK_DIR }}/artifacts
+          # Disco: apagar a source antes do tar (cada etapa re-sincroniza);
+          # manter so out/.ccache/artifacts/tmp/home.
+          find . -mindepth 1 -maxdepth 1 ! -name out ! -name .ccache ! -name artifacts ! -name tmp ! -name home -exec rm -rf {} +
+          df -h
+          ionice -c 3 nice -n 19 tar -I "zstd -3 -T2" -cf - out .ccache | split -b 1900M - ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_
+          gh release delete clover-veux-cache --yes --cleanup-tag || true
+          gh release create clover-veux-cache \
+            ${{ env.WORK_DIR }}/artifacts/clover_veux_cache.tar.zst.part_* \
+            --title "Cache Progresso - Clover 4.2 (veux)" \
+            --notes "Cache parcial apos timeout da Etapa 3; rerodar a Etapa 3 para continuar." \
+            --prerelease
+          rm -rf ${{ env.WORK_DIR }}/artifacts ${{ env.TMPDIR }}/*
