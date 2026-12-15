@@ -417,6 +417,7 @@ jobs:
               ("compatibility-common-util-lib","java_library",False),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
+              ("libvsidl_v1_proto_rs","rust_library",False),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _, _all in STUBS}
