@@ -526,6 +526,15 @@ jobs:
           t="".join(out)
           open(p,"w",encoding="utf-8").write(t)
           PY
+          python3 - <<'PY'
+          import os
+          for root,dirs,files in os.walk("."):
+              if "Android.bp" not in files: continue
+              p=os.path.join(root,"Android.bp"); t=open(p,encoding="utf-8",errors="ignore").read()
+              if 'name: "compatibility-common-util-lib"' in t and "host_supported" not in t.split('name: "compatibility-common-util-lib"')[1][:200]:
+                  t=t.replace('name: "compatibility-common-util-lib",','name: "compatibility-common-util-lib",\n    host_supported: true,',1)
+                  open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
+          PY
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
