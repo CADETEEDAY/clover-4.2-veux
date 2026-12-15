@@ -408,19 +408,19 @@ jobs:
           python3 - <<'PY'
           import os, re
           STUBS = [
-              ("tradefed_defaults", "java_defaults"),
-              ("tradefed_errorprone_defaults", "java_defaults"),
-              ("rdroidtest.defaults", "rust_defaults"),
-              ("sdv_tracing@rust_defaults", "rust_defaults"),
-              ("MotionTestDefaults", "java_defaults"),
-              ("sts_defaults", "java_defaults"),
-              ("compatibility-common-util-lib","java_library"),
-              ("platform-test-annotations","java_library"),
-              ("libwinpthread","cc_library"),
+              ("tradefed_defaults", "java_defaults",False),
+              ("tradefed_errorprone_defaults", "java_defaults",False),
+              ("rdroidtest.defaults", "rust_defaults",False),
+              ("sdv_tracing@rust_defaults", "rust_defaults",False),
+              ("MotionTestDefaults", "java_defaults",False),
+              ("sts_defaults", "java_defaults",False),
+              ("compatibility-common-util-lib","java_library",False),
+              ("platform-test-annotations","java_library",False),
+              ("libwinpthread","cc_library",True),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
-          referents = {name: [] for name, _ in STUBS}
-          definitions = {name: [] for name, _ in STUBS}
+          referents = {name: [] for name, _, _all in STUBS}
+          definitions = {name: [] for name, _, _all in STUBS}
           for root, dirs, filenames in os.walk("."):
               dirs[:] = [d for d in dirs if d not in SKIP]
               if "Android.bp" not in filenames:
@@ -431,7 +431,7 @@ jobs:
                       text = fh.read()
               except OSError:
                   continue
-              for name, _ in STUBS:
+              for name, _, _all in STUBS:
                   if '"' + name + '"' not in text:
                       continue
                   if re.search(r'name\s*:\s*"' + re.escape(name) + r'"', text):
@@ -452,7 +452,7 @@ jobs:
                   if bp_cache[bp] or cur == ".":
                       return cur
                   cur = os.path.dirname(cur) or "."
-          for name, modtype in STUBS:
+          for name, modtype, all_ns in STUBS:
               defined_ns = {namespace_root(p) for p in definitions[name]}
               groups = {}
               for path in referents[name]:
@@ -475,6 +475,7 @@ jobs:
                   with open(target, "a", encoding="utf-8") as fh:
                       fh.write(block)
                   print("  stub injetado em " + target + " (namespace " + ns + ")")
+                  if not all_ns: break
           PY
           # #25: stub publico + visibility private no modulo = erro Soong; remover private onde houver outra regra
           python3 - <<'PY'
