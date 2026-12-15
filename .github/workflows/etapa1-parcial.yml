@@ -417,7 +417,7 @@ jobs:
               ("compatibility-common-util-lib","java_library",False),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
-              ("libvsidl_v1_proto_rs","rust_library",False),
+              ("libvsidl_v1_proto_rs","rust_library",False),               ("libandroid_build_v2beta1_java","java_library",False),               ("libandroid_build_v3_java","java_library",False),               ("libandroid_build_v4_java","java_library",False),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _, _all in STUBS}
@@ -534,7 +534,7 @@ jobs:
           for root,dirs,files in os.walk("."):
               if "Android.bp" not in files: continue
               p=os.path.join(root,"Android.bp"); t=open(p,encoding="utf-8",errors="ignore").read()
-              for nome in ("compatibility-common-util-lib","platform-test-annotations","libvsidl_v1_proto_rs"):
+              for nome in ("compatibility-common-util-lib","platform-test-annotations","libvsidl_v1_proto_rs","libandroid_build_v2beta1_java","libandroid_build_v3_java","libandroid_build_v4_java"):
                   if f'name: "{nome}"' in t and "host_supported" not in t.split(f'name: "{nome}"')[1].split("}")[0]:
                       t=t.replace(f'name: "{nome}",',f'name: "{nome}",\n    host_supported: true,')
                       open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
