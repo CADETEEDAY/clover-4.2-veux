@@ -475,7 +475,6 @@ jobs:
                   with open(target, "a", encoding="utf-8") as fh:
                       fh.write(block)
                   print("  stub injetado em " + target + " (namespace " + ns + ")")
-                  break  # #21: uma injecao so; namespaces se enxergam e duplicava
           PY
           # #25: stub publico + visibility private no modulo = erro Soong; remover private onde houver outra regra
           python3 - <<'PY'
