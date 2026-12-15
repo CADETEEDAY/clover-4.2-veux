@@ -549,7 +549,9 @@ jobs:
         run: |
           export USE_CCACHE=1
           export CCACHE_DIR=${{ env.WORK_DIR }}/.ccache
-          export _JAVA_OPTIONS="-Xmx5g -Djava.io.tmpdir=/mnt/build/tmp"
+          export _JAVA_OPTIONS="-Xmx3g -Djava.io.tmpdir=/mnt/build/tmp"
+          export GOMEMLIMIT=8GiB
+          export GOGC=50
           ccache -M 2G
           source build/envsetup.sh
           # Lunch oficial da Clover 17 (README do manifesto): clover_<device>-cp2a-<variant>
