@@ -415,6 +415,7 @@ jobs:
               ("MotionTestDefaults", "java_defaults"),
               ("sts_defaults", "java_defaults"),
               ("compatibility-common-util-lib","java_library"),
+              ("platform-test-annotations","java_library"),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _ in STUBS}
@@ -531,9 +532,10 @@ jobs:
           for root,dirs,files in os.walk("."):
               if "Android.bp" not in files: continue
               p=os.path.join(root,"Android.bp"); t=open(p,encoding="utf-8",errors="ignore").read()
-              if 'name: "compatibility-common-util-lib"' in t and "host_supported" not in t.split('name: "compatibility-common-util-lib"')[1][:200]:
-                  t=t.replace('name: "compatibility-common-util-lib",','name: "compatibility-common-util-lib",\n    host_supported: true,',1)
-                  open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
+              for nome in ("compatibility-common-util-lib","platform-test-annotations"):
+                  if f'name: "{nome}"' in t and "host_supported" not in t.split(f'name: "{nome}"')[1].split("}")[0]:
+                      t=t.replace(f'name: "{nome}",',f'name: "{nome}",\n    host_supported: true,')
+                      open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
           PY
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
