@@ -557,6 +557,8 @@ jobs:
           mkdir -p external/libflagtest
           printf 'cc_library {\n name: "libflagtest",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/libflagtest/Android.bp
           cat external/libflagtest/Android.bp
+          mkdir -p device/lineage/atv
+          printf 'soong_namespace {\n}\n' > device/lineage/atv/Android.bp
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
