@@ -257,7 +257,6 @@ jobs:
             <remove-project name="platform/test/catbox" />
             <remove-project name="platform/test/cts-root" />
             <remove-project name="platform/test/suite_harness" />
-            <remove-project name="platform/test/app_compat/csuite" />
           </manifest>
           EOF
           cat .repo/local_manifests/veux.xml
