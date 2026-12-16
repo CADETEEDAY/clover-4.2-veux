@@ -423,7 +423,7 @@ jobs:
               ("compatibility-common-util-lib","java_library",False),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
-              ("libvsidl_v1_proto_rs","rust_library",False),               ("libandroid_build_v2beta1_java","java_library",False),               ("libandroid_build_v3_java","java_library",False),               ("libandroid_build_v4_java","java_library",False), ("test-composers","java_library",False), ("flag-junit-host","java_library",False), ("platform-test-annotations-host","java_library",False),    ("test-utils-script","java_library",True), ("nativetesthelper","cc_library",True),("sts-host-util","java_library",False),    ("codecdb-host-result-reporter","java_library",False),
+              ("libvsidl_v1_proto_rs","rust_library",False),               ("libandroid_build_v2beta1_java","java_library",False),               ("libandroid_build_v3_java","java_library",False),               ("libandroid_build_v4_java","java_library",False), ("test-composers","java_library",False), ("flag-junit-host","java_library",False), ("platform-test-annotations-host","java_library",False),    ("test-utils-script","java_library",True), ("nativetesthelper","cc_library_headers",True),("sts-host-util","java_library",False),    ("codecdb-host-result-reporter","java_library",False),
           ]
           SKIP = {".repo", "out", ".ccache", "tmp", "home", "artifacts", "download"}
           referents = {name: [] for name, _, _all in STUBS}
