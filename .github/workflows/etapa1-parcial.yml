@@ -251,6 +251,11 @@ jobs:
               <remove-project name="platform/external/chromium-web-tests" />
               <remove-project name="platform/external/chromium-crossbench" />
               <remove-project name="platform/external/chromium-trace" />
+            <remove-project name="platform/tools/tradefederation" />
+            <remove-project name="platform/cts" />
+            <remove-project name="platform/test/vts" />
+            <remove-project name="platform/test/catbox" />
+            <remove-project name="platform/test/cts-root" />
           </manifest>
           EOF
           cat .repo/local_manifests/veux.xml
@@ -546,6 +551,10 @@ jobs:
           mkdir -p external/test-utils-script
           printf 'java_library {\n name: "test-utils-script",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/test-utils-script/Android.bp
           cat external/test-utils-script/Android.bp
+          grep -rl --include='Android.bp' '"libflagtest"' . | xargs -r sed -i '/"libflagtest"/d'
+          mkdir -p external/libflagtest
+          printf 'cc_library {\n name: "libflagtest",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/libflagtest/Android.bp
+          cat external/libflagtest/Android.bp
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
