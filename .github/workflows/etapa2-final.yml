@@ -256,6 +256,8 @@ jobs:
             <remove-project name="platform/test/vts" />
             <remove-project name="platform/test/catbox" />
             <remove-project name="platform/test/cts-root" />
+            <remove-project name="platform/test/suite_harness" />
+            <remove-project name="platform/test/app_compat/csuite" />
           </manifest>
           EOF
           cat .repo/local_manifests/veux.xml
@@ -418,7 +420,7 @@ jobs:
               ("rdroidtest.defaults", "rust_defaults",False),
               ("sdv_tracing@rust_defaults", "rust_defaults",False),
               ("MotionTestDefaults", "java_defaults",False),
-              ("sts_defaults", "java_defaults",False), ("cts_defaults","java_defaults",True), ("mts-target-sdk-version-current","java_defaults",True),
+              ("sts_defaults", "java_defaults",False), ("cts_defaults","java_defaults",True), ("cts_error_prone_rules","java_defaults",True), ("cts_support_defaults","java_defaults",True), ("mts-target-sdk-version-current","java_defaults",True),
               ("compatibility-common-util-lib","java_library",False),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
