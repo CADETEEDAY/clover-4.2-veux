@@ -418,7 +418,7 @@ jobs:
               ("rdroidtest.defaults", "rust_defaults",False),
               ("sdv_tracing@rust_defaults", "rust_defaults",False),
               ("MotionTestDefaults", "java_defaults",False),
-              ("sts_defaults", "java_defaults",False),
+              ("sts_defaults", "java_defaults",False), ("cts_defaults","java_defaults",True), ("mts-target-sdk-version-current","java_defaults",True),
               ("compatibility-common-util-lib","java_library",False),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
