@@ -543,6 +543,9 @@ jobs:
           mkdir -p external/libwinpthread
           printf 'cc_library {\n name: "libwinpthread",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/libwinpthread/Android.bp
           cat external/libwinpthread/Android.bp
+          mkdir -p external/test-utils-script
+          printf 'java_library {\n name: "test-utils-script",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/test-utils-script/Android.bp
+          cat external/test-utils-script/Android.bp
           rm -rf .repo/project-objects .repo/projects
           rm -rf ${{ env.TMPDIR }}/*
           df -h
