@@ -420,7 +420,7 @@ jobs:
               ("sdv_tracing@rust_defaults", "rust_defaults",False),
               ("MotionTestDefaults", "java_defaults",False),
               ("sts_defaults", "java_defaults",False), ("cts_defaults","java_defaults",True), ("cts_error_prone_rules","java_defaults",True), ("cts_support_defaults","java_defaults",True), ("mts-target-sdk-version-current","java_defaults",True),
-              ("compatibility-common-util-lib","java_library",False),
+              ("compatibility-common-util-lib","java_library",False),             ("cts-install-lib-host","java_library",True),
               ("platform-test-annotations","java_library",False),
               ("libwinpthread","cc_library",True),
               ("libvsidl_v1_proto_rs","rust_library",False),               ("libandroid_build_v2beta1_java","java_library",False),               ("libandroid_build_v3_java","java_library",False),               ("libandroid_build_v4_java","java_library",False), ("test-composers","java_library",False), ("flag-junit-host","java_library",False), ("platform-test-annotations-host","java_library",False),    ("test-utils-script","java_library",True), ("nativetesthelper","cc_library_headers",True),("sts-host-util","java_library",False),    ("codecdb-host-result-reporter","java_library",False),
@@ -540,7 +540,7 @@ jobs:
           for root,dirs,files in os.walk("."):
               if "Android.bp" not in files: continue
               p=os.path.join(root,"Android.bp"); t=open(p,encoding="utf-8",errors="ignore").read()
-              for nome in ("compatibility-common-util-lib","platform-test-annotations","libvsidl_v1_proto_rs","libandroid_build_v2beta1_java","libandroid_build_v3_java","libandroid_build_v4_java","test-composers","flag-junit-host","platform-test-annotations-host","test-utils-script","codecdb-host-result-reporter","sts-host-util","nativetesthelper"):
+              for nome in ("cts-install-lib-host","compatibility-common-util-lib","platform-test-annotations","libvsidl_v1_proto_rs","libandroid_build_v2beta1_java","libandroid_build_v3_java","libandroid_build_v4_java","test-composers","flag-junit-host","platform-test-annotations-host","test-utils-script","codecdb-host-result-reporter","sts-host-util","nativetesthelper"):
                   if f'name: "{nome}"' in t and "host_supported" not in t.split(f'name: "{nome}"')[1].split("}")[0]:
                       t=t.replace(f'name: "{nome}",',f'name: "{nome}",\n    host_supported: true,')
                       open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
