@@ -545,7 +545,7 @@ jobs:
                       t=t.replace(f'name: "{nome}",',f'name: "{nome}",\n    host_supported: true,')
                       open(p,"w",encoding="utf-8").write(t); print("host_supported",p)
           PY
-          grep -rl --include='Android.bp' '"nativetesthelper"' . | xargs -r sed -i '/"nativetesthelper"/d'
+          rm -f libnativehelper/tests/Android.bp
           grep -rl --include='Android.bp' '"libwinpthread"' . | xargs -r sed -i '/"libwinpthread"/d'
           mkdir -p external/libwinpthread
           printf 'cc_library {\n name: "libwinpthread",\n host_supported: true,\n visibility: ["//visibility:public"],\n}\n' > external/libwinpthread/Android.bp
